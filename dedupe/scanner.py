@@ -76,10 +76,13 @@ class FileScanner:
             if os.path.isfile(path):
                 file_info = self._make_file_info(path)
                 if file_info and self._should_include_file(file_info.path):
-                    result.add_file(file_info)
-                    count += 1
-                    if progress_callback:
-                        progress_callback(count, result.total_size, path)
+                    if file_info.size < self.min_size:
+                        result.skipped_files += 1
+                    else:
+                        result.add_file(file_info)
+                        count += 1
+                        if progress_callback:
+                            progress_callback(count, result.total_size, path)
             elif os.path.isdir(path):
                 for file_info in self._scan_dir(path, result, progress_callback):
                     count += 1

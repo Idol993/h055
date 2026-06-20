@@ -55,7 +55,7 @@ def create_scan_progress() -> Progress:
 
 
 def create_hash_progress() -> Progress:
-    """创建哈希计算进度条"""
+    """创建哈希计算进度条（含当前文件读取进度）"""
     return Progress(
         SpinnerColumn(),
         TextColumn("[progress.description]{task.description}"),
@@ -63,6 +63,10 @@ def create_hash_progress() -> Progress:
         TextColumn("[progress.percentage]{task.percentage:>3.0f}%"),
         TextColumn("•"),
         TextColumn("{task.completed}/{task.total} 文件"),
+        TextColumn("•"),
+        TextColumn("{task.fields[current_file]}"),
+        TextColumn("•"),
+        TextColumn("{task.fields[file_progress]}"),
         TextColumn("•"),
         TimeElapsedColumn(),
         console=console,
@@ -149,8 +153,21 @@ def scan(
     """扫描目录并检测重复文件"""
 
     path_list = list(paths)
-    min_size_bytes = parse_size(min_size)
-    chunk_size_bytes = parse_size(chunk_size)
+
+    try:
+        min_size_bytes = parse_size(min_size, strict=True)
+    except ValueError as e:
+        console.print(f"[red]参数错误 --min-size: {e}[/red]")
+        sys.exit(2)
+
+    try:
+        chunk_size_bytes = parse_size(chunk_size, strict=True)
+        if chunk_size_bytes <= 0:
+            console.print("[red]参数错误 --chunk-size: 分块大小必须大于 0[/red]")
+            sys.exit(2)
+    except ValueError as e:
+        console.print(f"[red]参数错误 --chunk-size: {e}[/red]")
+        sys.exit(2)
 
     skip_dirs = set(DEFAULT_SKIP_DIRS)
     if skip_dir:
@@ -277,7 +294,7 @@ def _run_scan(scanner: FileScanner, paths: list[str]) -> ScanResult:
 
 
 def _run_hash(hasher: FileHasher, files: list[FileInfo]) -> list:
-    """执行哈希计算，带进度条"""
+    """执行哈希计算，带进度条（含当前文件分块读取进度）"""
     if not files:
         return []
 
@@ -285,12 +302,35 @@ def _run_hash(hasher: FileHasher, files: list[FileInfo]) -> list:
         task = progress.add_task(
             "[cyan]计算哈希...",
             total=len(files),
+            current_file="-",
+            file_progress="-",
         )
 
+        file_sizes: dict[str, int] = {f.path: f.size for f in files}
+
         def hash_callback(hp: HashProgress) -> None:
+            extra_fields = {}
+            if hp.current_file:
+                fname = os.path.basename(hp.current_file)
+                if len(fname) > 30:
+                    fname = fname[:27] + "..."
+                extra_fields["current_file"] = fname
+
+                fsize = file_sizes.get(hp.current_file, 0)
+                if fsize > 0:
+                    pct = int(hp.current_file_progress * 100)
+                    processed = int(fsize * hp.current_file_progress)
+                    extra_fields["file_progress"] = f"{format_size(processed)}/{format_size(fsize)} ({pct}%)"
+                else:
+                    extra_fields["file_progress"] = "-"
+            else:
+                extra_fields["current_file"] = "-"
+                extra_fields["file_progress"] = "-"
+
             progress.update(
                 task,
                 completed=hp.completed_files + hp.failed_files,
+                **extra_fields,
             )
 
         results = hasher.hash_files(files, progress_callback=hash_callback)
@@ -299,33 +339,35 @@ def _run_hash(hasher: FileHasher, files: list[FileInfo]) -> list:
             task,
             completed=len(results),
             description="[green]哈希计算完成",
+            current_file="-",
+            file_progress="-",
         )
 
     return results
 
 
 def _run_optimize(detection_result: DetectionResult, dry_run: bool) -> None:
-    """执行硬链接优化，带进度条"""
+    """执行硬链接优化，带进度条（结果详细展示成功/失败）"""
     if dry_run:
         console.print("[yellow]===== 预演模式 =====")
         console.print(f"将处理 {detection_result.total_duplicate_groups} 组重复文件")
         console.print(f"预计节省空间: [bold green]{format_size(detection_result.total_wasted_space)}[/bold green]")
         console.print()
 
-        for idx, group in enumerate(detection_result.groups[:10], 1):
+        planned_count = 0
+        for idx, group in enumerate(detection_result.groups, 1):
             oldest = group.get_oldest_file()
             if not oldest:
                 continue
-            console.print(f"[cyan]组 {idx}:[/cyan]")
-            console.print(f"  保留: {oldest.path}")
+            console.print(f"[cyan]组 {idx}[/cyan] (保留: {os.path.basename(oldest.path)})")
             for f in group.files:
                 if f.path != oldest.path:
-                    console.print(f"  [yellow]→ 替换为硬链接:[/yellow] {f.path}")
+                    planned_count += 1
+                    console.print(f"  [yellow]→ 将创建硬链接:[/yellow] {f.path}")
             console.print()
 
-        if len(detection_result.groups) > 10:
-            console.print(f"[dim]...还有 {len(detection_result.groups) - 10} 组[/dim]")
-
+        if len(detection_result.groups) > 0:
+            console.print(f"[dim]共计划将 {planned_count} 个文件替换为硬链接[/dim]")
         console.print("[yellow]预演完成，未实际修改任何文件[/yellow]")
         return
 
@@ -362,6 +404,39 @@ def _run_optimize(detection_result: DetectionResult, dry_run: bool) -> None:
     if result.files_failed > 0:
         console.print(f"失败: [red]{result.files_failed}[/red] 个文件")
     console.print(f"实际节省空间: [bold green]{format_size(result.space_saved)}[/bold green]")
+    console.print()
+
+    success_actions = [a for a in result.actions if a.success]
+    failed_actions = [a for a in result.actions if not a.success]
+
+    if success_actions:
+        console.rule(f"[bold green]成功 ({len(success_actions)})")
+        from rich.table import Table
+        table = Table(show_header=True, header_style="bold green")
+        table.add_column("#", justify="right", width=4)
+        table.add_column("源文件 (保留)", style="green")
+        table.add_column("已替换为硬链接", style="cyan")
+        for idx, act in enumerate(success_actions, 1):
+            table.add_row(str(idx), act.source, act.target)
+        console.print(table)
+        console.print()
+
+    if failed_actions:
+        console.rule(f"[bold red]失败 ({len(failed_actions)})")
+        from rich.table import Table
+        table = Table(show_header=True, header_style="bold red")
+        table.add_column("#", justify="right", width=4)
+        table.add_column("源文件", style="yellow")
+        table.add_column("失败的文件", style="red")
+        table.add_column("错误原因", style="red", overflow="fold")
+        for idx, act in enumerate(failed_actions, 1):
+            table.add_row(
+                str(idx),
+                act.source,
+                act.target,
+                act.error or "未知错误",
+            )
+        console.print(table)
 
 
 @cli.command()
@@ -376,7 +451,11 @@ def verify(paths: tuple[str, ...], min_size: str, algorithm: str) -> None:
     from .hasher import FileHasher
 
     path_list = list(paths)
-    min_size_bytes = parse_size(min_size)
+    try:
+        min_size_bytes = parse_size(min_size, strict=True)
+    except ValueError as e:
+        console.print(f"[red]参数错误 --min-size: {e}[/red]")
+        sys.exit(2)
 
     scanner = FileScanner(min_size=min_size_bytes)
     hasher = FileHasher(algorithm=algorithm)
@@ -433,7 +512,11 @@ def list_files(path: str, min_size: str, sort: str, reverse: bool, limit: int) -
     from .scanner import FileScanner
     from .utils.file_ops import get_file_mtime
 
-    min_size_bytes = parse_size(min_size)
+    try:
+        min_size_bytes = parse_size(min_size, strict=True)
+    except ValueError as e:
+        console.print(f"[red]参数错误 --min-size: {e}[/red]")
+        sys.exit(2)
     scanner = FileScanner(min_size=min_size_bytes)
 
     with create_scan_progress() as progress:

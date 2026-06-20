@@ -106,7 +106,7 @@ class FileHasher:
 
         Args:
             files: 文件信息列表
-            progress_callback: 进度回调
+            progress_callback: 进度回调（包含当前文件的读取进度）
 
         Returns:
             哈希结果列表
@@ -120,9 +120,24 @@ class FileHasher:
         if not files:
             return results
 
+        def make_file_callback(file_info: FileInfo, progress: HashProgress) -> Callable[[float], None]:
+            """创建单个文件的进度回调，将文件级进度写入 HashProgress"""
+            import threading
+            lock = threading.Lock()
+
+            def _cb(file_progress: float) -> None:
+                with lock:
+                    progress.current_file = file_info.path
+                    progress.current_file_progress = file_progress
+                    if progress_callback:
+                        progress_callback(progress)
+
+            return _cb
+
         if self.max_workers <= 1 or len(files) <= 1:
             for file_info in files:
-                result = self._hash_single_file(file_info)
+                file_cb = make_file_callback(file_info, progress)
+                result = self._hash_single_file(file_info, file_progress_callback=file_cb)
                 results.append(result)
 
                 if result.success:
@@ -131,20 +146,21 @@ class FileHasher:
                 else:
                     progress.failed_files += 1
 
-                progress.current_file = file_info.path
                 progress.current_file_progress = 1.0
-
                 if progress_callback:
                     progress_callback(progress)
         else:
             with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
-                future_to_file = {
-                    executor.submit(self._hash_single_file, file_info): file_info
-                    for file_info in files
-                }
+                future_map = {}
+                for file_info in files:
+                    file_cb = make_file_callback(file_info, progress)
+                    future = executor.submit(
+                        self._hash_single_file, file_info, file_progress_callback=file_cb
+                    )
+                    future_map[future] = file_info
 
-                for future in as_completed(future_to_file):
-                    file_info = future_to_file[future]
+                for future in as_completed(future_map):
+                    file_info = future_map[future]
                     try:
                         result = future.result()
                     except Exception as e:
@@ -171,10 +187,19 @@ class FileHasher:
 
         return results
 
-    def _hash_single_file(self, file_info: FileInfo) -> HashResult:
-        """计算单个文件的哈希（内部方法）"""
+    def _hash_single_file(
+        self,
+        file_info: FileInfo,
+        file_progress_callback: Optional[Callable[[float], None]] = None,
+    ) -> HashResult:
+        """计算单个文件的哈希（内部方法）
+
+        Args:
+            file_info: 文件信息
+            file_progress_callback: 文件级读取进度回调 (0.0 ~ 1.0)
+        """
         try:
-            hash_value = self.hash_file(file_info.path)
+            hash_value = self.hash_file(file_info.path, progress_callback=file_progress_callback)
             return HashResult(
                 file_info=file_info,
                 hash_value=hash_value,

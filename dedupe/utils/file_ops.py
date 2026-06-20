@@ -129,7 +129,20 @@ def get_hard_link_count(file_path: str) -> int:
 
 
 def is_image_file(file_path: str) -> bool:
-    """判断是否为图片文件（根据扩展名）"""
+    """判断是否为图片文件
+
+    优先级：
+    1. 先用 python-magic 读取文件头魔数识别 MIME 类型
+    2. 如果 magic 不可用或识别失败，再退回按文件扩展名判断
+    """
+    mime = get_file_type(file_path)
+    if mime:
+        from .constants import IMAGE_MIME_TYPES
+        if mime in IMAGE_MIME_TYPES:
+            return True
+        if mime.startswith("image/"):
+            return True
+
     from .constants import SUPPORTED_IMAGE_EXTENSIONS
     ext = Path(file_path).suffix.lower()
     return ext in SUPPORTED_IMAGE_EXTENSIONS
