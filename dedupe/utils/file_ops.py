@@ -133,7 +133,8 @@ def is_image_file(file_path: str) -> bool:
 
     优先级：
     1. 先用 python-magic 读取文件头魔数识别 MIME 类型
-    2. 如果 magic 不可用或识别失败，再退回按文件扩展名判断
+    2. magic 不可用时，用内置文件头魔数检测（JPEG/PNG/GIF/BMP/WebP/TIFF/ICO/HEIC）
+    3. 以上都失败时，退回按文件扩展名判断
     """
     mime = get_file_type(file_path)
     if mime:
@@ -143,9 +144,62 @@ def is_image_file(file_path: str) -> bool:
         if mime.startswith("image/"):
             return True
 
+    if detect_image_by_header(file_path):
+        return True
+
     from .constants import SUPPORTED_IMAGE_EXTENSIONS
     ext = Path(file_path).suffix.lower()
     return ext in SUPPORTED_IMAGE_EXTENSIONS
+
+
+def detect_image_by_header(file_path: str) -> bool:
+    """通过读取文件头魔数判断是否为图片
+
+    不依赖外部库，直接读取文件前几十个字节判断魔数。
+    支持: JPEG, PNG, GIF, BMP, WebP, TIFF, ICO, HEIC/HEIF
+
+    Args:
+        file_path: 文件路径
+
+    Returns:
+        是否为图片
+    """
+    try:
+        with open(file_path, "rb") as f:
+            header = f.read(32)
+    except (OSError, PermissionError):
+        return False
+
+    if len(header) < 4:
+        return False
+
+    if header[:3] == b"\xff\xd8\xff":
+        return True
+
+    if header[:8] == b"\x89PNG\r\n\x1a\n":
+        return True
+
+    if header[:3] == b"GIF" and header[3:4] in (b"8", b"9"):
+        return True
+
+    if header[:2] == b"BM":
+        return True
+
+    if header[:4] == b"RIFF" and header[8:12] == b"WEBP":
+        return True
+
+    if header[:4] == b"II*\x00" or header[:4] == b"MM\x00*":
+        return True
+
+    if header[:4] == b"\x00\x00\x01\x00":
+        return True
+
+    if len(header) >= 12 and header[4:8] == b"ftyp":
+        brands = (b"heic", b"heix", b"hevc", b"hevx", b"mif1", b"msf1", b"heim", b"heis")
+        if header[8:12] in brands:
+            return True
+
+    return False
 
 
 def get_file_type(file_path: str) -> Optional[str]:

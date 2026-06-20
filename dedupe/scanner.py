@@ -108,7 +108,8 @@ class FileScanner:
             if os.path.isfile(path):
                 file_info = self._make_file_info(path)
                 if file_info and self._should_include_file(file_info.path):
-                    yield file_info
+                    if file_info.size >= self.min_size:
+                        yield file_info
             elif os.path.isdir(path):
                 yield from self._scan_generator(path)
 
