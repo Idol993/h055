@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>重复文件检测报告</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: #f5f7fa;
+            color: #333;
+            line-height: 1.6;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        h1 {
+            color: #2c3e50;
+            margin-bottom: 10px;
+            font-size: 2em;
+        }
+        .subtitle {
+            color: #7f8c8d;
+            margin-bottom: 30px;
+            font-size: 0.9em;
+        }
+        .summary-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        .card {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        .card h3 {
+            color: #7f8c8d;
+            font-size: 0.85em;
+            text-transform: uppercase;
+            margin-bottom: 10px;
+        }
+        .card .value {
+            font-size: 2em;
+            font-weight: bold;
+            color: #2c3e50;
+        }
+        .card.highlight .value {
+            color: #e74c3c;
+        }
+        .card.success .value {
+            color: #27ae60;
+        }
+        .card.warning .value {
+            color: #f39c12;
+        }
+        .section {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 30px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        .section h2 {
+            color: #2c3e50;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #ecf0f1;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 20px;
+        }
+        th {
+            background-color: #34495e;
+            color: white;
+            padding: 12px;
+            text-align: left;
+            font-weight: 600;
+        }
+        td {
+            padding: 12px;
+            border-bottom: 1px solid #ecf0f1;
+        }
+        tr:hover {
+            background-color: #f8f9fa;
+        }
+        .group-header {
+            background-color: #3498db;
+            color: white;
+            cursor: pointer;
+            padding: 12px;
+            border-radius: 6px;
+            margin-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .group-header:hover {
+            background-color: #2980b9;
+        }
+        .group-content {
+            display: none;
+            margin-left: 20px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 0 0 6px 6px;
+        }
+        .group-content.open {
+            display: block;
+        }
+        .file-item {
+            padding: 8px 12px;
+            border-left: 3px solid #3498db;
+            margin-bottom: 5px;
+            background: white;
+        }
+        .file-item.keep {
+            border-left-color: #27ae60;
+        }
+        .file-item .path {
+            font-family: monospace;
+            font-size: 0.9em;
+            color: #2c3e50;
+            word-break: break-all;
+        }
+        .file-item .meta {
+            font-size: 0.8em;
+            color: #7f8c8d;
+            margin-top: 4px;
+        }
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 0.75em;
+            font-weight: bold;
+            margin-left: 8px;
+        }
+        .badge.keep {
+            background-color: #27ae60;
+            color: white;
+        }
+        .badge.remove {
+            background-color: #e74c3c;
+            color: white;
+        }
+        .wasted-large { color: #27ae60; font-weight: bold; }
+        .wasted-medium { color: #f39c12; font-weight: bold; }
+        .wasted-small { color: #7f8c8d; }
+        .no-data {
+            text-align: center;
+            color: #95a5a6;
+            padding: 40px;
+            font-style: italic;
+        }
+        .toggle-icon {
+            font-size: 1.2em;
+            transition: transform 0.2s;
+        }
+        .group-header.open .toggle-icon {
+            transform: rotate(90deg);
+        }
+        @media (max-width: 768px) {
+            body { padding: 10px; }
+            .summary-cards { grid-template-columns: 1fr; }
+            table { font-size: 0.85em; }
+            th, td { padding: 8px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔍 重复文件检测报告</h1>
+        <p class="subtitle">生成时间: 2026-06-21 01:23:58</p>
+
+        <div class="summary-cards">
+            <div class="card">
+                <h3>扫描文件数</h3>
+                <div class="value">5</div>
+            </div>
+            <div class="card">
+                <h3>总大小</h3>
+                <div class="value">260 B</div>
+            </div>
+            <div class="card highlight">
+                <h3>重复文件组数</h3>
+                <div class="value">2</div>
+            </div>
+            <div class="card highlight">
+                <h3>重复文件数</h3>
+                <div class="value">5</div>
+            </div>
+            <div class="card success">
+                <h3>可节省空间</h3>
+                <div class="value">159 B</div>
+            </div>
+            
+        </div>
+
+        <div class="section">
+            <h2>📊 重复文件概览</h2>
+            
+            <table>
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>哈希值</th>
+                        <th>文件数</th>
+                        <th>单文件大小</th>
+                        <th>可节省空间</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    
+                    <tr>
+                        <td>1</td>
+                        <td><code>c6ca686c189c8e4a194c4936669628cf...</code></td>
+                        <td>3</td>
+                        <td>58 B</td>
+                        <td class="wasted-small">
+                            116 B
+                        </td>
+                    </tr>
+                    
+                    <tr>
+                        <td>2</td>
+                        <td><code>2d0a08642de887909b9773355c81f4ac...</code></td>
+                        <td>2</td>
+                        <td>43 B</td>
+                        <td class="wasted-small">
+                            43 B
+                        </td>
+                    </tr>
+                    
+                </tbody>
+            </table>
+            
+        </div>
+
+        <div class="section">
+            <h2>📁 重复文件详情</h2>
+            
+                
+                <div class="group-item">
+                    <div class="group-header" onclick="toggleGroup(this)">
+                        <span>
+                            <span class="toggle-icon">▶</span>
+                            第 1 组 - 3 个文件
+                        </span>
+                        <span class="wasted-small">
+                            节省 116 B
+                        </span>
+                    </div>
+                    <div class="group-content">
+                        <p><strong>哈希值:</strong> <code>c6ca686c189c8e4a194c4936669628cff0a500ef49375365fe78ca6256ebe128</code></p>
+                        <p><strong>算法:</strong> sha256</p>
+                        
+                        <div class="file-item keep">
+                            <div class="path">D:\work\twpw\h055\test_data\file2.txt</div>
+                            <div class="meta">
+                                58 B
+                                
+                                <span class="badge keep">保留</span>
+                                
+                            </div>
+                        </div>
+                        
+                        <div class="file-item ">
+                            <div class="path">D:\work\twpw\h055\test_data\file1.txt</div>
+                            <div class="meta">
+                                58 B
+                                
+                                <span class="badge remove">可删除</span>
+                                
+                            </div>
+                        </div>
+                        
+                        <div class="file-item ">
+                            <div class="path">D:\work\twpw\h055\test_data\subdir\file3.txt</div>
+                            <div class="meta">
+                                58 B
+                                
+                                <span class="badge remove">可删除</span>
+                                
+                            </div>
+                        </div>
+                        
+                    </div>
+                </div>
+                
+                <div class="group-item">
+                    <div class="group-header" onclick="toggleGroup(this)">
+                        <span>
+                            <span class="toggle-icon">▶</span>
+                            第 2 组 - 2 个文件
+                        </span>
+                        <span class="wasted-small">
+                            节省 43 B
+                        </span>
+                    </div>
+                    <div class="group-content">
+                        <p><strong>哈希值:</strong> <code>2d0a08642de887909b9773355c81f4acce124037ff1535b2879bc333ec0fafab</code></p>
+                        <p><strong>算法:</strong> sha256</p>
+                        
+                        <div class="file-item keep">
+                            <div class="path">D:\work\twpw\h055\test_data\file4.txt</div>
+                            <div class="meta">
+                                43 B
+                                
+                                <span class="badge keep">保留</span>
+                                
+                            </div>
+                        </div>
+                        
+                        <div class="file-item ">
+                            <div class="path">D:\work\twpw\h055\test_data\file5.txt</div>
+                            <div class="meta">
+                                43 B
+                                
+                                <span class="badge remove">可删除</span>
+                                
+                            </div>
+                        </div>
+                        
+                    </div>
+                </div>
+                
+            
+        </div>
+
+        
+    </div>
+
+    <script>
+        function toggleGroup(header) {
+            header.classList.toggle('open');
+            const content = header.nextElementSibling;
+            content.classList.toggle('open');
+        }
+    </script>
+</body>
+</html>

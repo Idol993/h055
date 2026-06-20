@@ -1,0 +1,85 @@
+{
+  "scan_summary": {
+    "total_files": 5,
+    "total_size": 260,
+    "total_size_human": "260 B",
+    "skipped_files": 0,
+    "skipped_dirs": 0
+  },
+  "duplicates": {
+    "total_groups": 2,
+    "total_files": 5,
+    "wasted_space": 159,
+    "wasted_space_human": "159 B",
+    "groups": [
+      {
+        "hash": "c6ca686c189c8e4a194c4936669628cff0a500ef49375365fe78ca6256ebe128",
+        "algorithm": "sha256",
+        "is_similar": false,
+        "similarity_distance": null,
+        "file_count": 3,
+        "file_size": 58,
+        "file_size_human": "58 B",
+        "wasted_space": 116,
+        "wasted_space_human": "116 B",
+        "files": [
+          {
+            "path": "D:\\work\\twpw\\h055\\test_data\\file1.txt",
+            "name": "file1.txt",
+            "size": 58,
+            "size_human": "58 B",
+            "mtime": 1781976174.6815455
+          },
+          {
+            "path": "D:\\work\\twpw\\h055\\test_data\\file2.txt",
+            "name": "file2.txt",
+            "size": 58,
+            "size_human": "58 B",
+            "mtime": 1781976174.6815455
+          },
+          {
+            "path": "D:\\work\\twpw\\h055\\test_data\\subdir\\file3.txt",
+            "name": "file3.txt",
+            "size": 58,
+            "size_human": "58 B",
+            "mtime": 1781976174.682542
+          }
+        ]
+      },
+      {
+        "hash": "2d0a08642de887909b9773355c81f4acce124037ff1535b2879bc333ec0fafab",
+        "algorithm": "sha256",
+        "is_similar": false,
+        "similarity_distance": null,
+        "file_count": 2,
+        "file_size": 43,
+        "file_size_human": "43 B",
+        "wasted_space": 43,
+        "wasted_space_human": "43 B",
+        "files": [
+          {
+            "path": "D:\\work\\twpw\\h055\\test_data\\file4.txt",
+            "name": "file4.txt",
+            "size": 43,
+            "size_human": "43 B",
+            "mtime": 1781976174.682542
+          },
+          {
+            "path": "D:\\work\\twpw\\h055\\test_data\\file5.txt",
+            "name": "file5.txt",
+            "size": 43,
+            "size_human": "43 B",
+            "mtime": 1781976174.682542
+          }
+        ]
+      }
+    ]
+  },
+  "similar_images": {
+    "total_groups": 0,
+    "total_files": 0,
+    "wasted_space": 0,
+    "wasted_space_human": "0 B",
+    "groups": []
+  }
+}
