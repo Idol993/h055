@@ -33,7 +33,9 @@ from .utils.constants import (
 from .utils.file_ops import is_admin
 
 
-console = Console()
+SEP = "|"
+
+console = Console(highlight=False, emoji=False)
 
 
 def create_scan_progress() -> Progress:
@@ -43,11 +45,11 @@ def create_scan_progress() -> Progress:
         TextColumn("[progress.description]{task.description}"),
         BarColumn(),
         TextColumn("[progress.percentage]{task.percentage:>3.0f}%"),
-        TextColumn("•"),
+        TextColumn(SEP),
         TextColumn("{task.completed} 个文件"),
-        TextColumn("•"),
+        TextColumn(SEP),
         TextColumn("{task.fields[size]}"),
-        TextColumn("•"),
+        TextColumn(SEP),
         TimeElapsedColumn(),
         console=console,
         transient=False,
@@ -61,13 +63,13 @@ def create_hash_progress() -> Progress:
         TextColumn("[progress.description]{task.description}"),
         BarColumn(),
         TextColumn("[progress.percentage]{task.percentage:>3.0f}%"),
-        TextColumn("•"),
+        TextColumn(SEP),
         TextColumn("{task.completed}/{task.total} 文件"),
-        TextColumn("•"),
+        TextColumn(SEP),
         TextColumn("{task.fields[current_file]}"),
-        TextColumn("•"),
+        TextColumn(SEP),
         TextColumn("{task.fields[file_progress]}"),
-        TextColumn("•"),
+        TextColumn(SEP),
         TimeElapsedColumn(),
         console=console,
         transient=False,
@@ -81,9 +83,9 @@ def create_link_progress() -> Progress:
         TextColumn("[progress.description]{task.description}"),
         BarColumn(),
         TextColumn("[progress.percentage]{task.percentage:>3.0f}%"),
-        TextColumn("•"),
+        TextColumn(SEP),
         TextColumn("{task.completed}/{task.total} 组"),
-        TextColumn("•"),
+        TextColumn(SEP),
         TimeElapsedColumn(),
         console=console,
         transient=False,
@@ -126,6 +128,10 @@ def cli(ctx: click.Context, verbose: bool) -> None:
               help="报告输出目录", show_default=True)
 @click.option("--json/--no-json", default=True, help="是否生成 JSON 报告", show_default=True)
 @click.option("--html/--no-html", default=False, help="是否生成 HTML 报告", show_default=True)
+@click.option("--output-format", "-f", type=click.Choice(["auto", "json", "html", "text"]),
+              default="auto",
+              help="报告输出格式：auto（默认行为）、json、html、text（纯文本适合终端日志）",
+              show_default=True)
 @click.option("--show-all", is_flag=True, help="显示所有重复组（默认只显示前20组）")
 @click.option("--details", is_flag=True, help="显示每个重复组的详细文件列表")
 @click.option("--whitelist", multiple=True, help="白名单模式，只处理匹配的文件（如 *.jpg）")
@@ -144,6 +150,7 @@ def scan(
     output: str,
     json: bool,
     html: bool,
+    output_format: str,
     show_all: bool,
     details: bool,
     whitelist: tuple[str, ...],
@@ -242,11 +249,17 @@ def scan(
         if details:
             reporter.print_all_details(detection_result)
 
-        if json:
+        if output_format == "auto":
+            if json:
+                reporter.generate_json_report(scan_result, detection_result, output)
+            if html:
+                reporter.generate_html_report(scan_result, detection_result, output)
+        elif output_format == "json":
             reporter.generate_json_report(scan_result, detection_result, output)
-
-        if html:
+        elif output_format == "html":
             reporter.generate_html_report(scan_result, detection_result, output)
+        elif output_format == "text":
+            reporter.generate_text_report(scan_result, detection_result, output)
 
         if mode == "optimize" and detection_result.has_duplicates:
             console.print()
@@ -460,20 +473,51 @@ def verify(paths: tuple[str, ...], min_size: str, algorithm: str) -> None:
     scanner = FileScanner(min_size=min_size_bytes)
     hasher = FileHasher(algorithm=algorithm)
 
-    file_hashes = []
+    file_hashes: list[tuple[str, str, int]] = []
+    skipped_small: list[tuple[str, int]] = []
+    skipped_errors: list[tuple[str, str]] = []
+
     for path in path_list:
-        if os.path.isfile(path):
-            try:
-                h = hasher.hash_file(path)
-                file_hashes.append((path, h, os.path.getsize(path)))
-            except Exception as e:
-                console.print(f"[red]错误: {path}: {e}[/red]")
-        else:
+        path_abs = os.path.abspath(path)
+        if not os.path.isfile(path_abs):
             console.print(f"[yellow]跳过目录: {path}[/yellow]")
+            continue
+
+        try:
+            size = os.path.getsize(path_abs)
+        except OSError as e:
+            skipped_errors.append((path_abs, str(e)))
+            continue
+
+        if min_size_bytes > 0 and size < min_size_bytes:
+            skipped_small.append((path_abs, size))
+            continue
+
+        try:
+            h = hasher.hash_file(path_abs)
+            file_hashes.append((path_abs, h, size))
+        except Exception as e:
+            skipped_errors.append((path_abs, str(e)))
+
+    console.rule("[bold cyan]文件筛选")
+    console.print(f"输入文件数: {len(path_list)}")
+    console.print(f"参与对比: [bold green]{len(file_hashes)}[/bold green]")
+    if skipped_small:
+        console.print(f"小于 {format_size(min_size_bytes)} 跳过: [yellow]{len(skipped_small)}[/yellow]")
+        for p, s in skipped_small:
+            console.print(f"  [dim]  - {p} ({format_size(s)})[/dim]")
+    if skipped_errors:
+        console.print(f"读取失败跳过: [red]{len(skipped_errors)}[/red]")
+        for p, e in skipped_errors:
+            console.print(f"  [dim]  - {p}: {e}[/dim]")
 
     if len(file_hashes) < 2:
-        console.print("至少需要 2 个文件进行对比")
-        return
+        console.print()
+        if len(file_hashes) == 0:
+            console.print("[yellow]没有可参与对比的文件，无法对比[/yellow]")
+        else:
+            console.print("[yellow]只剩 1 个文件可参与对比，至少需要 2 个文件才能对比[/yellow]")
+        sys.exit(0)
 
     console.print()
     console.rule("[bold cyan]对比结果")
@@ -571,6 +615,190 @@ def list_files(path: str, min_size: str, sort: str, reverse: bool, limit: int) -
 
     if len(files) > limit:
         console.print(f"[dim]仅显示前 {limit} 个，共 {len(files)} 个文件[/dim]")
+
+
+@cli.command()
+@click.argument("left", type=click.Path(exists=True, path_type=str))
+@click.argument("right", type=click.Path(exists=True, path_type=str))
+@click.option("--min-size", "-s", default=str(DEFAULT_MIN_SIZE),
+              help="最小文件大小，小于此值的文件跳过", show_default=True)
+@click.option("--algorithm", "-a", type=click.Choice(["md5", "sha1", "sha256", "sha512"]),
+              default=DEFAULT_HASH_ALGORITHM, help="哈希算法", show_default=True)
+def compare(left: str, right: str, min_size: str, algorithm: str) -> None:
+    """对比两个目录的重复情况
+
+    显示只在左边、只在右边、两边内容相同但文件名不同的文件。
+    适合合并备份前先看差异。
+    """
+    from .scanner import FileScanner
+    from .hasher import FileHasher
+
+    try:
+        min_size_bytes = parse_size(min_size, strict=True)
+    except ValueError as e:
+        console.print(f"[red]参数错误 --min-size: {e}[/red]")
+        sys.exit(2)
+
+    left_abs = os.path.abspath(left)
+    right_abs = os.path.abspath(right)
+
+    console.rule("[bold cyan]目录对比")
+    console.print(f"左边: [blue]{left_abs}[/blue]")
+    console.print(f"右边: [blue]{right_abs}[/blue]")
+    console.print(f"最小文件大小: {format_size(min_size_bytes)}")
+    console.print(f"哈希算法: {algorithm}")
+    console.print()
+
+    scanner = FileScanner(min_size=min_size_bytes)
+    hasher = FileHasher(algorithm=algorithm)
+
+    console.print("[cyan]扫描左边目录...[/cyan]")
+    left_result = scanner.scan([left_abs])
+    console.print(f"  文件数: {left_result.total_files}, 总大小: {format_size(left_result.total_size)}")
+
+    console.print("[cyan]扫描右边目录...[/cyan]")
+    right_result = scanner.scan([right_abs])
+    console.print(f"  文件数: {right_result.total_files}, 总大小: {format_size(right_result.total_size)}")
+    console.print()
+
+    if left_result.total_files == 0 and right_result.total_files == 0:
+        console.print("[yellow]两个目录都没有符合条件的文件[/yellow]")
+        return
+
+    console.rule("[bold cyan]计算哈希")
+
+    left_hash_map: dict[str, list[tuple[str, int]]] = {}
+    right_hash_map: dict[str, list[tuple[str, int]]] = {}
+
+    with create_hash_progress() as progress:
+        total = left_result.total_files + right_result.total_files
+        task = progress.add_task(
+            "[cyan]计算哈希...",
+            total=total,
+            current_file="-",
+            file_progress="-",
+        )
+
+        done = 0
+
+        for file_info in left_result.files:
+            fname = os.path.basename(file_info.path)
+            if len(fname) > 30:
+                fname = fname[:27] + "..."
+            progress.update(task, completed=done, current_file=fname, file_progress="-")
+            try:
+                h = hasher.hash_file(file_info.path)
+                if h not in left_hash_map:
+                    left_hash_map[h] = []
+                left_hash_map[h].append((file_info.path, file_info.size))
+            except Exception:
+                pass
+            done += 1
+            progress.update(task, completed=done)
+
+        for file_info in right_result.files:
+            fname = os.path.basename(file_info.path)
+            if len(fname) > 30:
+                fname = fname[:27] + "..."
+            progress.update(task, completed=done, current_file=fname, file_progress="-")
+            try:
+                h = hasher.hash_file(file_info.path)
+                if h not in right_hash_map:
+                    right_hash_map[h] = []
+                right_hash_map[h].append((file_info.path, file_info.size))
+            except Exception:
+                pass
+            done += 1
+            progress.update(task, completed=done)
+
+        progress.update(
+            task,
+            completed=total,
+            description="[green]哈希计算完成",
+            current_file="-",
+            file_progress="-",
+        )
+
+    left_hashes = set(left_hash_map.keys())
+    right_hashes = set(right_hash_map.keys())
+
+    only_left_hashes = left_hashes - right_hashes
+    only_right_hashes = right_hashes - left_hashes
+    common_hashes = left_hashes & right_hashes
+
+    only_left_files: list[tuple[str, int]] = []
+    for h in only_left_hashes:
+        only_left_files.extend(left_hash_map[h])
+
+    only_right_files: list[tuple[str, int]] = []
+    for h in only_right_hashes:
+        only_right_files.extend(right_hash_map[h])
+
+    common_pairs: list[tuple[str, int, list[str], list[str]]] = []
+    for h in common_hashes:
+        left_paths = left_hash_map[h]
+        right_paths = right_hash_map[h]
+        common_pairs.append((h, left_paths[0][1], [p for p, _ in left_paths], [p for p, _ in right_paths]))
+
+    console.print()
+    console.rule("[bold cyan]对比结果")
+    console.print(f"只在左边: [yellow]{len(only_left_files)}[/yellow] 个文件")
+    console.print(f"只在右边: [yellow]{len(only_right_files)}[/yellow] 个文件")
+    console.print(f"两边相同内容: [green]{len(common_pairs)}[/green] 组")
+    console.print()
+
+    if only_left_files:
+        console.rule(f"[bold yellow]只在左边 ({len(only_left_files)})")
+        from rich.table import Table
+        table = Table(show_header=True, header_style="bold yellow")
+        table.add_column("#", justify="right", width=4)
+        table.add_column("大小", justify="right", style="green")
+        table.add_column("文件路径", style="blue")
+        for idx, (path, size) in enumerate(sorted(only_left_files, key=lambda x: -x[1]), 1):
+            rel = os.path.relpath(path, left_abs)
+            table.add_row(str(idx), format_size(size), rel)
+        console.print(table)
+        console.print()
+
+    if only_right_files:
+        console.rule(f"[bold yellow]只在右边 ({len(only_right_files)})")
+        from rich.table import Table
+        table = Table(show_header=True, header_style="bold yellow")
+        table.add_column("#", justify="right", width=4)
+        table.add_column("大小", justify="right", style="green")
+        table.add_column("文件路径", style="blue")
+        for idx, (path, size) in enumerate(sorted(only_right_files, key=lambda x: -x[1]), 1):
+            rel = os.path.relpath(path, right_abs)
+            table.add_row(str(idx), format_size(size), rel)
+        console.print(table)
+        console.print()
+
+    if common_pairs:
+        console.rule(f"[bold green]两边相同内容 ({len(common_pairs)} 组)")
+        from rich.table import Table
+        table = Table(show_header=True, header_style="bold green")
+        table.add_column("#", justify="right", width=4)
+        table.add_column("大小", justify="right", style="green")
+        table.add_column("左边文件", style="blue")
+        table.add_column("右边文件", style="magenta")
+        for idx, (h, size, lpaths, rpaths) in enumerate(sorted(common_pairs, key=lambda x: -x[1]), 1):
+            l_rel = os.path.relpath(lpaths[0], left_abs)
+            r_rel = os.path.relpath(rpaths[0], right_abs)
+            table.add_row(str(idx), format_size(size), l_rel, r_rel)
+            if len(lpaths) > 1 or len(rpaths) > 1:
+                for lp in lpaths[1:]:
+                    table.add_row("", "", os.path.relpath(lp, left_abs), "")
+                for rp in rpaths[1:]:
+                    table.add_row("", "", "", os.path.relpath(rp, right_abs))
+        console.print(table)
+        console.print()
+
+    total_only_size = sum(s for _, s in only_left_files) + sum(s for _, s in only_right_files)
+    total_common_size = sum(s for _, s, _, _ in common_pairs)
+    console.rule("[bold cyan]汇总")
+    console.print(f"左边独有大小: {format_size(sum(s for _, s in only_left_files))}")
+    console.print(f"右边独有大小: {format_size(sum(s for _, s in only_right_files))}")
+    console.print(f"两边相同内容大小: {format_size(total_common_size)}")
 
 
 if __name__ == "__main__":

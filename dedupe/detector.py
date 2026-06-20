@@ -64,6 +64,8 @@ class DetectionResult:
     total_similar_groups: int = 0
     total_wasted_space: int = 0
     total_similar_wasted_space: int = 0
+    similar_images_skipped: int = 0
+    similar_images_skipped_files: list[str] = field(default_factory=list)
 
     @property
     def has_duplicates(self) -> bool:
@@ -130,34 +132,43 @@ class DuplicateDetector:
 
         return result
 
-    def detect_similar_images(self, files: list[FileInfo]) -> list[DuplicateGroup]:
+    def detect_similar_images(self, files: list[FileInfo]) -> tuple[list[DuplicateGroup], int, list[str]]:
         """检测相似图片
 
+        对打不开的图片、损坏的图片、伪装成图片的文本，一律跳过不中断。
+
         Args:
-            files: 图片文件列表
+            files: 候选文件列表
 
         Returns:
-            相似图片组列表
+            (相似图片组列表, 跳过的图片数, 跳过的文件路径列表)
         """
         if not self.detect_similar:
-            return []
+            return [], 0, []
 
         from .utils.file_ops import is_image_file
 
         image_files = [f for f in files if is_image_file(f.path)]
         if len(image_files) < 2:
-            return []
+            return [], 0, []
 
         phash_map: dict[str, list[FileInfo]] = {}
         phash_to_file: list[tuple[str, FileInfo]] = []
+        skipped: list[str] = []
 
         for file_info in image_files:
-            phash = compute_perceptual_hash(file_info.path)
+            try:
+                phash = compute_perceptual_hash(file_info.path)
+            except Exception:
+                phash = None
+
             if phash:
                 phash_to_file.append((phash, file_info))
                 if phash not in phash_map:
                     phash_map[phash] = []
                 phash_map[phash].append(file_info)
+            else:
+                skipped.append(file_info.path)
 
         similar_groups: list[DuplicateGroup] = []
         used_files: set[str] = set()
@@ -189,7 +200,10 @@ class DuplicateDetector:
             for j in range(i + 1, len(remaining)):
                 if remaining[j][1].path in used_files:
                     continue
-                distance = hamming_distance(remaining[i][0], remaining[j][0])
+                try:
+                    distance = hamming_distance(remaining[i][0], remaining[j][0])
+                except Exception:
+                    continue
                 if distance <= self.phash_threshold:
                     group_files.append(remaining[j][1])
                     used_files.add(remaining[j][1].path)
@@ -208,7 +222,7 @@ class DuplicateDetector:
             used_files.add(remaining[i][1].path)
 
         similar_groups.sort(key=lambda g: g.wasted_space, reverse=True)
-        return similar_groups
+        return similar_groups, len(skipped), skipped
 
     def detect(self, hash_results: list[HashResult], all_files: Optional[list[FileInfo]] = None) -> DetectionResult:
         """综合检测（精确重复 + 相似图片）
@@ -223,11 +237,13 @@ class DuplicateDetector:
         result = self.detect_from_hash_results(hash_results)
 
         if self.detect_similar and all_files:
-            similar_groups = self.detect_similar_images(all_files)
+            similar_groups, skipped_count, skipped_files = self.detect_similar_images(all_files)
             result.similar_groups = similar_groups
             result.total_similar_groups = len(similar_groups)
             result.total_similar_files = sum(g.file_count for g in similar_groups)
             result.total_similar_wasted_space = sum(g.wasted_space for g in similar_groups)
+            result.similar_images_skipped = skipped_count
+            result.similar_images_skipped_files = skipped_files
 
         return result
 

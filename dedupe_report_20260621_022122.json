@@ -1,0 +1,80 @@
+{
+  "scan_summary": {
+    "total_files": 6,
+    "total_size": 134,
+    "total_size_human": "134 B",
+    "skipped_files": 0,
+    "skipped_dirs": 0
+  },
+  "duplicates": {
+    "total_groups": 2,
+    "total_files": 4,
+    "wasted_space": 49,
+    "wasted_space_human": "49 B",
+    "groups": [
+      {
+        "hash": "b9080819ff93084d2831dd607c4192c4f90961b7cb718d6301e34ba2804c0723",
+        "algorithm": "sha256",
+        "is_similar": false,
+        "similarity_distance": null,
+        "file_count": 2,
+        "file_size": 25,
+        "file_size_human": "25 B",
+        "wasted_space": 25,
+        "wasted_space_human": "25 B",
+        "files": [
+          {
+            "path": "D:\\work\\twpw\\h055\\test_dir1\\shared.txt",
+            "name": "shared.txt",
+            "size": 25,
+            "size_human": "25 B",
+            "mtime": 1781979578.1550078
+          },
+          {
+            "path": "D:\\work\\twpw\\h055\\test_dir2\\shared.txt",
+            "name": "shared.txt",
+            "size": 25,
+            "size_human": "25 B",
+            "mtime": 1781979578.158005
+          }
+        ]
+      },
+      {
+        "hash": "b380720d8e73a95343dec81d3dbe16c628bfa330aa2742d51260a5ac1d013f87",
+        "algorithm": "sha256",
+        "is_similar": false,
+        "similarity_distance": null,
+        "file_count": 2,
+        "file_size": 24,
+        "file_size_human": "24 B",
+        "wasted_space": 24,
+        "wasted_space_human": "24 B",
+        "files": [
+          {
+            "path": "D:\\work\\twpw\\h055\\test_dir1\\renamed.txt",
+            "name": "renamed.txt",
+            "size": 24,
+            "size_human": "24 B",
+            "mtime": 1781979578.1560256
+          },
+          {
+            "path": "D:\\work\\twpw\\h055\\test_dir2\\different_name.txt",
+            "name": "different_name.txt",
+            "size": 24,
+            "size_human": "24 B",
+            "mtime": 1781979578.158005
+          }
+        ]
+      }
+    ]
+  },
+  "similar_images": {
+    "total_groups": 0,
+    "total_files": 0,
+    "wasted_space": 0,
+    "wasted_space_human": "0 B",
+    "skipped_count": 0,
+    "skipped_files": [],
+    "groups": []
+  }
+}

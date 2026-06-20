@@ -1,0 +1,104 @@
+{
+  "scan_summary": {
+    "total_files": 6,
+    "total_size": 3325,
+    "total_size_human": "3.25 KB",
+    "skipped_files": 0,
+    "skipped_dirs": 0
+  },
+  "duplicates": {
+    "total_groups": 1,
+    "total_files": 3,
+    "wasted_space": 1650,
+    "wasted_space_human": "1.61 KB",
+    "groups": [
+      {
+        "hash": "323982c8947d29cab20d05f48ad22a0d2257ac701a9ef4147f40646f39e85598",
+        "algorithm": "sha256",
+        "is_similar": false,
+        "similarity_distance": null,
+        "file_count": 3,
+        "file_size": 825,
+        "file_size_human": "825 B",
+        "wasted_space": 1650,
+        "wasted_space_human": "1.61 KB",
+        "files": [
+          {
+            "path": "D:\\work\\twpw\\h055\\test_photos\\red1.jpg",
+            "name": "red1.jpg",
+            "size": 825,
+            "size_human": "825 B",
+            "mtime": 1781979715.265106
+          },
+          {
+            "path": "D:\\work\\twpw\\h055\\test_photos\\red2.jpg",
+            "name": "red2.jpg",
+            "size": 825,
+            "size_human": "825 B",
+            "mtime": 1781979715.2661064
+          },
+          {
+            "path": "D:\\work\\twpw\\h055\\test_photos\\noext_red1",
+            "name": "noext_red1",
+            "size": 825,
+            "size_human": "825 B",
+            "mtime": 1781979715.2691064
+          }
+        ]
+      }
+    ]
+  },
+  "similar_images": {
+    "total_groups": 1,
+    "total_files": 4,
+    "wasted_space": 2475,
+    "wasted_space_human": "2.42 KB",
+    "skipped_count": 1,
+    "skipped_files": [
+      "D:\\work\\twpw\\h055\\test_photos\\fake.png"
+    ],
+    "groups": [
+      {
+        "hash": "8000000000000000",
+        "algorithm": "phash",
+        "is_similar": true,
+        "similarity_distance": 0,
+        "file_count": 4,
+        "file_size": 825,
+        "file_size_human": "825 B",
+        "wasted_space": 2475,
+        "wasted_space_human": "2.42 KB",
+        "files": [
+          {
+            "path": "D:\\work\\twpw\\h055\\test_photos\\red1.jpg",
+            "name": "red1.jpg",
+            "size": 825,
+            "size_human": "825 B",
+            "mtime": 1781979715.265106
+          },
+          {
+            "path": "D:\\work\\twpw\\h055\\test_photos\\red2.jpg",
+            "name": "red2.jpg",
+            "size": 825,
+            "size_human": "825 B",
+            "mtime": 1781979715.2661064
+          },
+          {
+            "path": "D:\\work\\twpw\\h055\\test_photos\\blue1.jpg",
+            "name": "blue1.jpg",
+            "size": 825,
+            "size_human": "825 B",
+            "mtime": 1781979715.2671053
+          },
+          {
+            "path": "D:\\work\\twpw\\h055\\test_photos\\noext_red1",
+            "name": "noext_red1",
+            "size": 825,
+            "size_human": "825 B",
+            "mtime": 1781979715.2691064
+          }
+        ]
+      }
+    ]
+  }
+}

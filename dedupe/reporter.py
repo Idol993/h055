@@ -45,7 +45,7 @@ class Reporter:
         show_all: bool = False,
         max_groups: int = 20,
     ) -> None:
-        self.console = console or Console()
+        self.console = console or Console(highlight=False, emoji=False)
         self.show_all = show_all
         self.max_groups = max_groups
 
@@ -79,6 +79,11 @@ class Reporter:
             self.console.print(f"相似图片组数: [bold magenta]{detection_result.total_similar_groups}[/bold magenta]")
             self.console.print(f"相似图片总数: [bold magenta]{detection_result.total_similar_files}[/bold magenta]")
             self.console.print(f"可节省空间估算: [bold {color}]{format_size(wasted)}[/bold {color}]")
+            if detection_result.similar_images_skipped > 0:
+                self.console.print(f"[dim]跳过无法解析的图片: {detection_result.similar_images_skipped} 个[/dim]")
+                if self.show_all and detection_result.similar_images_skipped_files:
+                    for p in detection_result.similar_images_skipped_files:
+                        self.console.print(f"  [dim]  - {p}[/dim]")
 
     def print_duplicate_groups(self, groups: list[DuplicateGroup], title: str = "重复文件组") -> None:
         """打印重复文件组列表"""
@@ -273,6 +278,8 @@ class Reporter:
                 "total_files": detection_result.total_similar_files,
                 "wasted_space": detection_result.total_similar_wasted_space,
                 "wasted_space_human": format_size(detection_result.total_similar_wasted_space),
+                "skipped_count": detection_result.similar_images_skipped,
+                "skipped_files": detection_result.similar_images_skipped_files,
                 "groups": [
                     self._group_to_dict(group)
                     for group in detection_result.similar_groups
@@ -303,3 +310,103 @@ class Reporter:
                 for f in group.files
             ],
         }
+
+    def generate_text_report(
+        self,
+        scan_result: ScanResult,
+        detection_result: DetectionResult,
+        output_dir: str = ".",
+    ) -> str:
+        """生成纯文本报告文件（适合终端日志）
+
+        Returns:
+            报告文件路径
+        """
+        from datetime import datetime as dt
+
+        timestamp = datetime.now().strftime(REPORT_TIMESTAMP_FORMAT)
+        filename = f"dedupe_report_{timestamp}.txt"
+        output_path = os.path.abspath(os.path.join(output_dir, filename))
+
+        lines: list[str] = []
+        sep = "=" * 70
+        sub = "-" * 50
+
+        lines.append(sep)
+        lines.append("重复文件检测报告")
+        lines.append(f"生成时间: {dt.now().strftime('%Y-%m-%d %H:%M:%S')}")
+        lines.append(sep)
+        lines.append("")
+
+        lines.append("[扫描摘要]")
+        lines.append(f"  扫描文件数: {scan_result.total_files}")
+        lines.append(f"  总大小: {format_size(scan_result.total_size)}")
+        lines.append(f"  跳过文件数: {scan_result.skipped_files}")
+        lines.append(f"  跳过目录数: {scan_result.skipped_dirs}")
+        lines.append("")
+
+        lines.append(sub)
+        lines.append("[重复检测结果]")
+        if detection_result.has_duplicates:
+            lines.append(f"  重复文件组数: {detection_result.total_duplicate_groups}")
+            lines.append(f"  重复文件总数: {detection_result.total_duplicate_files}")
+            lines.append(f"  可节省空间: {format_size(detection_result.total_wasted_space)}")
+        else:
+            lines.append("  未发现重复文件")
+        lines.append("")
+
+        if detection_result.has_duplicates:
+            for idx, group in enumerate(detection_result.groups, 1):
+                lines.append(f"  [重复组 {idx}]")
+                lines.append(f"    哈希: {group.hash_value[:32]}...")
+                lines.append(f"    文件数: {group.file_count}")
+                lines.append(f"    单文件大小: {format_size(group.file_size)}")
+                lines.append(f"    可节省空间: {format_size(group.wasted_space)}")
+                lines.append(f"    文件列表:")
+                for f in group.files:
+                    mtime_str = dt.fromtimestamp(f.mtime).strftime("%Y-%m-%d %H:%M:%S")
+                    lines.append(f"      - {f.path}  ({format_size(f.size)}, {mtime_str})")
+                lines.append("")
+
+        if detection_result.has_similar:
+            lines.append(sub)
+            lines.append("[相似图片检测结果]")
+            lines.append(f"  相似图片组数: {detection_result.total_similar_groups}")
+            lines.append(f"  相似图片总数: {detection_result.total_similar_files}")
+            lines.append(f"  可节省空间估算: {format_size(detection_result.total_similar_wasted_space)}")
+            if detection_result.similar_images_skipped > 0:
+                lines.append(f"  跳过无法解析的图片: {detection_result.similar_images_skipped} 个")
+                for p in detection_result.similar_images_skipped_files:
+                    lines.append(f"    - {p}")
+            lines.append("")
+
+            for idx, group in enumerate(detection_result.similar_groups, 1):
+                lines.append(f"  [相似图片组 {idx}]")
+                lines.append(f"    感知哈希: {group.hash_value[:32]}...")
+                lines.append(f"    文件数: {group.file_count}")
+                lines.append(f"    单文件大小: {format_size(group.file_size)}")
+                lines.append(f"    可节省空间: {format_size(group.wasted_space)}")
+                lines.append(f"    文件列表:")
+                for f in group.files:
+                    mtime_str = dt.fromtimestamp(f.mtime).strftime("%Y-%m-%d %H:%M:%S")
+                    lines.append(f"      - {f.path}  ({format_size(f.size)}, {mtime_str})")
+                lines.append("")
+
+        if detection_result.similar_images_skipped > 0 and not detection_result.has_similar:
+            lines.append(sub)
+            lines.append("[跳过的图片文件]")
+            lines.append(f"  共 {detection_result.similar_images_skipped} 个图片无法解析，已跳过:")
+            for p in detection_result.similar_images_skipped_files:
+                lines.append(f"    - {p}")
+            lines.append("")
+
+        lines.append(sep)
+        lines.append("报告结束")
+        lines.append(sep)
+
+        os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+        with open(output_path, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines))
+
+        self.console.print(f"[green]文本报告已生成:[/green] {output_path}")
+        return output_path
